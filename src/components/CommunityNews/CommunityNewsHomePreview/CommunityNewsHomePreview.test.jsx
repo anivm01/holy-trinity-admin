@@ -71,7 +71,7 @@ describe("CommunityNewsHomePreview", () => {
       author.compareDocumentPosition(imageBox) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      imageBox.compareDocumentPosition(postText) &
+      postText.compareDocumentPosition(imageBox) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.queryByText("unsafe()")).not.toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("CommunityNewsHomePreview", () => {
     );
 
     expect(
-      screen.getByText("Add a title, text, or image to begin the live preview."),
+      screen.getByText("Add a title, text, image, or video to begin the live preview."),
     ).toBeInTheDocument();
   });
 });

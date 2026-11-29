@@ -11,6 +11,7 @@ function CommunityNewsPostCard({
   onEdit = () => {},
   onDelete = () => {},
   onStatusChange = () => {},
+  disabled = false,
 }) {
   const [language, setLanguage] = useState("en");
   const [isFullView, setIsFullView] = useState(false);
@@ -47,6 +48,7 @@ function CommunityNewsPostCard({
           <Button
             type="button"
             className={`community-post-card__status community-post-card__status--${post.status}`}
+            disabled={disabled}
             onClick={() => onStatusChange(post)}
             aria-label={`Change status from ${post.status} to ${post.status === "published" ? "draft" : "published"}`}
             title="Change post status"
@@ -69,11 +71,13 @@ function CommunityNewsPostCard({
             onClick={() => onEdit(post)}
             hasText={false}
             type="edit"
+            disabled={disabled}
           />
           <ModifyButton
             onClick={() => onDelete(post)}
             hasText={false}
             type="delete"
+            disabled={disabled}
           />
         </div>
       </div>

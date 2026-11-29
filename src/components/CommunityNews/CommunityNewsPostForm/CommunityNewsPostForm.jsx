@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getDefaultDateTime } from "../../../utilities/dateConverter";
 import Button from "../../UI/Button/Button";
 import DatetimeInput from "../../UI/DatetimeInput/DatetimeInput";
@@ -10,6 +10,8 @@ import CommunityNewsImageLibraryPicker from "../CommunityNewsImageLibraryPicker/
 import { getCommunityNewsMedia } from "../getCommunityNewsMedia";
 import { getCommunityNewsImageAlt } from "../getCommunityNewsImageAlt";
 import { uploadCommunityNewsImage } from "../uploadCommunityNewsImage";
+import { getCommunityNewsError } from "../communityNewsApi";
+import { createCommunityNewsPayload, toCommunityNewsLocalDateTime } from "../communityNewsPayload";
 import "./CommunityNewsPostForm.scss";
 
 const createEmptyPost = () => ({
@@ -26,6 +28,8 @@ const createEmptyPost = () => ({
 const createFormPost = (initialPost) => ({
   ...createEmptyPost(),
   ...initialPost,
+  author: initialPost?.author || "",
+  ...(initialPost?.publish_date ? { publish_date: toCommunityNewsLocalDateTime(initialPost.publish_date) } : {}),
   media: getCommunityNewsMedia(initialPost).map((image, index) => ({
     ...image,
     client_id:
@@ -34,12 +38,26 @@ const createFormPost = (initialPost) => ({
   })),
 });
 
-function CommunityNewsPostForm({ initialPost, onCancel, onSave }) {
+function CommunityNewsPostForm({ initialPost, onCancel, onSave, onBusyChange }) {
   const formId = useId();
   const [post, setPost] = useState(() => createFormPost(initialPost));
   const [errors, setErrors] = useState({});
   const [formMessage, setFormMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isFormError, setIsFormError] = useState(false);
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  const mediaRef = useRef(post.media);
+  mediaRef.current = post.media;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      mediaRef.current.forEach((item) => {
+        if (item.is_unsaved_preview) URL.revokeObjectURL(item.url);
+      });
+    };
+  }, []);
   const [showImageLibrary, setShowImageLibrary] = useState(false);
   const [youtubeVideoId, setYoutubeVideoId] = useState("");
   const isEditing = Boolean(initialPost?.id);
@@ -233,6 +251,7 @@ function CommunityNewsPostForm({ initialPost, onCancel, onSave }) {
 
   const submitPost = async (event) => {
     event.preventDefault();
+    if (saving.current) return;
     const nextErrors = {
       title_en: post.title_en.trim() ? "" : "Add the English title.",
       title_bg: post.title_bg.trim() ? "" : "Add the Bulgarian title.",
@@ -240,11 +259,22 @@ function CommunityNewsPostForm({ initialPost, onCancel, onSave }) {
 
     if (nextErrors.title_en || nextErrors.title_bg) {
       setErrors(nextErrors);
+      setIsFormError(true);
       setFormMessage("Add both required titles before saving the post.");
       return;
     }
 
+    try {
+      createCommunityNewsPayload(post, initialPost);
+    } catch (error) {
+      setErrors(error.fields || {});
+      setIsFormError(true);
+      setFormMessage(error.message);
+      return;
+    }
+    saving.current = true;
     setIsSaving(true);
+    onBusyChange?.(true);
     setFormMessage("");
 
     const uploadResults = await Promise.all(
@@ -287,61 +317,45 @@ function CommunityNewsPostForm({ initialPost, onCancel, onSave }) {
     const nextMedia = uploadResults.map((result) => result.item);
     const uploadFailed = uploadResults.some((result) => !result.succeeded);
 
-    if (uploadFailed) {
-      setPost((currentPost) => ({ ...currentPost, media: nextMedia }));
-      setFormMessage(
-        "Some images could not be uploaded. Save again to retry them, or remove them.",
-      );
-      setIsSaving(false);
-      return;
+    // Keep resolved URLs before attempting the post request so retries reuse uploads.
+    setPost((currentPost) => ({ ...currentPost, media: nextMedia }));
+    try {
+      if (uploadFailed) {
+        setIsFormError(true);
+        setFormMessage("Some images could not be uploaded. Save again to retry them, or remove them.");
+        return;
+      }
+      const payload = createCommunityNewsPayload({ ...post, media: nextMedia }, initialPost);
+      await onSave(payload);
+      if (!mounted.current) return;
+      setErrors({});
+      setIsFormError(false);
+      if (isEditing) {
+        setFormMessage("Changes saved.");
+      } else {
+        setPost(createEmptyPost());
+        setYoutubeVideoId("");
+        setShowImageLibrary(false);
+        setFormMessage("Post saved.");
+      }
+    } catch (error) {
+      if (mounted.current) {
+        setErrors(error.response?.data?.errors || error.fields || {});
+        setIsFormError(true);
+        setFormMessage(getCommunityNewsError(error));
+      }
+    } finally {
+      saving.current = false;
+      if (mounted.current) setIsSaving(false);
+      onBusyChange?.(false);
     }
-
-    const savedPost = {
-      ...post,
-      id: initialPost?.id || Date.now(),
-      title_en: post.title_en.trim(),
-      title_bg: post.title_bg.trim(),
-      author: post.author.trim(),
-      media: nextMedia.map((item) =>
-        item.type === "video"
-          ? {
-              type: "video",
-              youtube_video_id: item.youtube_video_id,
-              comment_en: item.comment_en || "",
-              comment_bg: item.comment_bg || "",
-            }
-          : {
-              type: "image",
-              url: item.url,
-              comment_en: item.comment_en,
-              comment_bg: item.comment_bg,
-            },
-      ),
-      images: nextMedia.filter((item) => item.type === "image").map((image) => ({
-        url: image.url,
-        comment_en: image.comment_en,
-        comment_bg: image.comment_bg,
-      })),
-    };
-
-    onSave(savedPost);
-    setErrors({});
-    setIsSaving(false);
-
-    if (isEditing) {
-      setFormMessage("Changes saved to the local prototype.");
-      return;
-    }
-
-    setPost(createEmptyPost());
-    setYoutubeVideoId("");
-    setFormMessage("Post added to the local prototype.");
   };
 
   return (
     <>
       <section className="community-post-form" aria-labelledby={`${formId}-title`}>
       <form className="community-post-form__box" onSubmit={submitPost} noValidate>
+        <fieldset className="community-post-form__content" disabled={isSaving} inert={isSaving ? "" : undefined}>
         <header className="community-post-form__header">
           <div>
             <p className="community-post-form__eyebrow">
@@ -407,13 +421,18 @@ function CommunityNewsPostForm({ initialPost, onCancel, onSave }) {
             value={post.author}
             onChange={updateField}
           />
+          <div>
           <DatetimeInput
             label="Publication date"
             id={`${formId}-publish-date`}
             name="publish_date"
             value={post.publish_date}
             onChange={updateField}
+            aria-invalid={Boolean(errors.publish_date)}
+            aria-describedby={errors.publish_date ? `${formId}-date-error` : undefined}
           />
+          {errors.publish_date && <p id={`${formId}-date-error`} className="community-post-form__field-error">{errors.publish_date}</p>}
+          </div>
           <label className="community-post-form__status-field">
             <span>Status</span>
             <select name="status" value={post.status} onChange={updateField}>
@@ -671,12 +690,12 @@ function CommunityNewsPostForm({ initialPost, onCancel, onSave }) {
         {formMessage && (
           <p
             className={`community-post-form__message${
-              errors.title_en || errors.title_bg || failedImageCount
+              isFormError || errors.title_en || errors.title_bg || failedImageCount
                 ? " community-post-form__message--error"
                 : ""
             }`}
             role={
-              errors.title_en || errors.title_bg || failedImageCount
+              isFormError || errors.title_en || errors.title_bg || failedImageCount
                 ? "alert"
                 : "status"
             }
@@ -706,6 +725,7 @@ function CommunityNewsPostForm({ initialPost, onCancel, onSave }) {
             variant="secondary"
           />
         </div>
+        </fieldset>
         </form>
       </section>
       <CommunityNewsHomePreview post={post} />
