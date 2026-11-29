@@ -2,46 +2,33 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { communityNewsPosts } from "../../../data/communityNewsPosts";
 import CommunityNewsList from "./CommunityNewsList";
 
-describe("CommunityNewsList", () => {
-  it("sorts posts newest first", () => {
-    render(<CommunityNewsList posts={communityNewsPosts} />);
+test("renders API results and server counts without filtering just the current page", () => {
+  render(<CommunityNewsList posts={communityNewsPosts} pagination={{ page: 1, total: 45, total_pages: 3 }} totalPosts={60} />);
+  expect(screen.getByRole("heading", { name: "Parish council update" })).toBeInTheDocument();
+  expect(screen.getByText("Showing 4 of 45 matching posts (60 total)")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+});
 
-    expect(screen.getAllByRole("heading", { level: 2 })[1]).toHaveTextContent(
-      "Parish council update",
-    );
-    expect(
-      screen.getByAltText(
-        "A joyful Sunday with our parish community — image 1 of 3",
-      ),
-    ).toBeInTheDocument();
-  });
+test("search and status filters request the first page, and pagination requests another page", () => {
+  const onFiltersChange = jest.fn();
+  render(<CommunityNewsList posts={communityNewsPosts} filters={{ search: "", status: "all", page: 2 }}
+    pagination={{ total: 45, total_pages: 3 }} onFiltersChange={onFiltersChange} />);
+  fireEvent.change(screen.getByLabelText("Search posts"), { target: { value: "joyful" } });
+  expect(onFiltersChange).toHaveBeenLastCalledWith({ search: "joyful", page: 1 });
+  fireEvent.change(screen.getByLabelText("Status"), { target: { value: "draft" } });
+  expect(onFiltersChange).toHaveBeenLastCalledWith({ status: "draft", page: 1 });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(onFiltersChange).toHaveBeenLastCalledWith({ page: 3 });
+});
 
-  it("filters posts by status and search text", () => {
-    render(<CommunityNewsList posts={communityNewsPosts} />);
-
-    fireEvent.change(screen.getByLabelText("Status"), {
-      target: { value: "draft" },
-    });
-
-    expect(
-      screen.getByRole("heading", { name: "December volunteer schedule" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Parish council update" }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Status"), {
-      target: { value: "all" },
-    });
-    fireEvent.change(screen.getByLabelText("Search posts"), {
-      target: { value: "joyful Sunday" },
-    });
-
-    expect(
-      screen.getByRole("heading", {
-        name: "A joyful Sunday with our parish community",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Showing 1 of 4 posts")).toBeInTheDocument();
-  });
+test("loading and failures do not masquerade as an empty list", () => {
+  const retry = jest.fn();
+  const { rerender } = render(<CommunityNewsList posts={[]} loading />);
+  expect(screen.getByText("Loading community posts...")).toBeInTheDocument();
+  expect(screen.queryByText("No posts yet")).not.toBeInTheDocument();
+  rerender(<CommunityNewsList posts={[]} error="Cannot load posts" onRetry={retry} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Cannot load posts");
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(retry).toHaveBeenCalledTimes(1);
 });

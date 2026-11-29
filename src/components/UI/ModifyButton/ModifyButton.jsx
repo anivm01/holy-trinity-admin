@@ -4,7 +4,7 @@ import './ModifyButton.scss';
 import EditIcon from '../../../assets/svg/EditIcon/EditIcon';
 import DeleteIcon from '../../../assets/svg/DeleteIcon/DeleteIcon';
 
-const ModifyButton = ({ onClick, hasIcon, hasText, type, variant }) => {
+const ModifyButton = ({ onClick, hasIcon, hasText, type, variant, disabled = false }) => {
     // Define button content based on type
     const buttonText = type === "edit" ? "Edit" : "Delete"
     return (
@@ -12,6 +12,7 @@ const ModifyButton = ({ onClick, hasIcon, hasText, type, variant }) => {
             className={`modify-button modify-button--${variant}`}
             onClick={onClick}
             type="button"
+            disabled={disabled}
             aria-label={hasText ? undefined : buttonText}
             title={hasText ? undefined : buttonText}
         >
@@ -36,6 +37,7 @@ ModifyButton.propTypes = {
     onClick: PropTypes.func.isRequired,
     hasIcon: PropTypes.bool,
     hasText: PropTypes.bool,
+    disabled: PropTypes.bool,
     type: PropTypes.oneOf(['edit', 'delete']).isRequired,
     variant: PropTypes.oneOf(['default', 'dark']),
 };

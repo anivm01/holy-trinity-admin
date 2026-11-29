@@ -2,7 +2,7 @@ import Button from "../../UI/Button/Button";
 import Modal from "../../UI/Modal/Modal";
 import "./CommunityNewsStatusConfirmation.scss";
 
-function CommunityNewsStatusConfirmation({ post, onConfirm, onCancel }) {
+function CommunityNewsStatusConfirmation({ post, onConfirm, onCancel, isSaving = false, error = "" }) {
   const nextStatus = post?.status === "published" ? "draft" : "published";
   const nextLabel = nextStatus === "published" ? "Published" : "Draft";
   const currentLabel = post?.status === "published" ? "Published" : "Draft";
@@ -10,7 +10,7 @@ function CommunityNewsStatusConfirmation({ post, onConfirm, onCancel }) {
   return (
     <Modal
       visible={Boolean(post)}
-      setVisible={(visible) => !visible && onCancel()}
+      setVisible={(visible) => !visible && !isSaving && onCancel()}
     >
       {post && (
         <section
@@ -26,17 +26,20 @@ function CommunityNewsStatusConfirmation({ post, onConfirm, onCancel }) {
             Change this post from <strong>{currentLabel}</strong> to{" "}
             <strong>{nextLabel}</strong>?
           </p>
+          {error && <p role="alert">{error}</p>}
           <div className="community-status-confirmation__actions">
             <Button
               type="button"
               onClick={onConfirm}
-              text={`Yes, ${nextStatus === "published" ? "publish" : "move to draft"}`}
+              text={isSaving ? "Saving..." : `Yes, ${nextStatus === "published" ? "publish" : "move to draft"}`}
+              disabled={isSaving}
               variant="primary"
             />
             <Button
               type="button"
               onClick={onCancel}
               text="Cancel"
+              disabled={isSaving}
               variant="secondary"
             />
           </div>

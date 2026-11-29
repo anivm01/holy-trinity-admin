@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import Button from "../../UI/Button/Button";
 import CommunityNewsPostCard from "../CommunityNewsPostCard/CommunityNewsPostCard";
 import "./CommunityNewsList.scss";
 
@@ -7,32 +7,15 @@ function CommunityNewsList({
   onEdit = () => {},
   onDelete = () => {},
   onStatusChange = () => {},
+  filters = { search: "", status: "all", page: 1 },
+  onFiltersChange = () => {},
+  pagination = { page: 1, total: posts.length, total_pages: 1 },
+  totalPosts = posts.length,
+  loading = false,
+  error = "",
+  onRetry = () => {},
+  disabled = false,
 }) {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [status, setStatus] = useState("all");
-
-  const visiblePosts = useMemo(() => {
-    const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
-
-    return [...posts]
-      .filter((post) => status === "all" || post.status === status)
-      .filter((post) => {
-        if (!normalizedSearch) {
-          return true;
-        }
-
-        return [post.title_en, post.title_bg, post.author]
-          .filter(Boolean)
-          .some((value) =>
-            value.toLocaleLowerCase().includes(normalizedSearch),
-          );
-      })
-      .sort(
-        (firstPost, secondPost) =>
-          new Date(secondPost.publish_date) - new Date(firstPost.publish_date),
-      );
-  }, [posts, searchTerm, status]);
-
   return (
     <section className="community-news-list" aria-labelledby="community-posts-title">
       <div className="community-news-list__toolbar">
@@ -44,16 +27,17 @@ function CommunityNewsList({
             <span>Search posts</span>
             <input
               type="search"
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
+              value={filters.search}
+              onChange={(event) => onFiltersChange({ search: event.target.value, page: 1 })}
+              maxLength={255}
               placeholder="Search title or author"
             />
           </label>
           <label className="community-news-list__field">
             <span>Status</span>
             <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              value={filters.status}
+              onChange={(event) => onFiltersChange({ status: event.target.value, page: 1 })}
             >
               <option value="all">All posts</option>
               <option value="published">Published</option>
@@ -62,27 +46,42 @@ function CommunityNewsList({
           </label>
         </div>
         <p className="community-news-list__count" aria-live="polite">
-          Showing {visiblePosts.length} of {posts.length} posts
+          {loading ? "Loading posts..." : "Showing " + posts.length + " of " + pagination.total + " matching posts (" + totalPosts + " total)"}
         </p>
       </div>
 
-      {visiblePosts.length > 0 ? (
+      {error ? (
+        <div className="community-news-list__empty" role="alert">
+          <p>{error}</p>
+          <Button text="Retry" onClick={onRetry} />
+        </div>
+      ) : loading ? <p className="community-news-list__empty" role="status">Loading community posts...</p> : posts.length > 0 ? (
         <div className="community-news-list__feed">
-          {visiblePosts.map((post) => (
+          {posts.map((post) => (
             <CommunityNewsPostCard
               key={post.id}
               post={post}
               onEdit={onEdit}
               onDelete={onDelete}
               onStatusChange={onStatusChange}
+              disabled={disabled}
             />
           ))}
         </div>
       ) : (
         <div className="community-news-list__empty">
-          <h3>No matching posts</h3>
-          <p>Try another search or status filter.</p>
+          <h3>{totalPosts ? "No matching posts" : "No posts yet"}</h3>
+          <p>{totalPosts ? "Try another search or status filter." : "Create your first community post using the form above."}</p>
         </div>
+      )}
+      {!error && pagination.total_pages > 1 && (
+        <nav className="community-news-list__pagination" aria-label="Post pages">
+          <Button text="Previous" variant="secondary" disabled={loading || filters.page <= 1}
+            onClick={() => onFiltersChange({ page: filters.page - 1 })} />
+          <span>Page {filters.page} of {pagination.total_pages}</span>
+          <Button text="Next" variant="secondary" disabled={loading || filters.page >= pagination.total_pages}
+            onClick={() => onFiltersChange({ page: filters.page + 1 })} />
+        </nav>
       )}
     </section>
   );

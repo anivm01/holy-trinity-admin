@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { uploadCommunityNewsImage } from "../uploadCommunityNewsImage";
 import CommunityNewsPostForm from "./CommunityNewsPostForm";
+
+jest.mock("axios", () => ({}));
 
 jest.mock("../uploadCommunityNewsImage", () => ({
   uploadCommunityNewsImage: jest.fn(),
@@ -16,7 +18,8 @@ jest.mock(
           onClick={() =>
             onToggle({
               id: 41,
-              url: "https://uploads.example.com/saved.jpg",
+              type: "image",
+            url: "https://uploads.example.com/saved.jpg",
               fileName: "saved.jpg",
             })
           }
@@ -90,7 +93,7 @@ describe("CommunityNewsPostForm", () => {
           title_bg: "Сватбено тържество",
           body_en: "",
           body_bg: "",
-          images: [],
+          media: [],
         }),
       ),
     );
@@ -139,7 +142,7 @@ describe("CommunityNewsPostForm", () => {
     );
 
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Remove image" })[0],
+      screen.getAllByRole("button", { name: "Remove media" })[0],
     );
     expect(screen.getAllByRole("img")).toHaveLength(1);
     expect(screen.getByRole("img")).toHaveAttribute("src", "blob:first-image");
@@ -166,13 +169,15 @@ describe("CommunityNewsPostForm", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        images: [
+        media: [
           {
+            type: "image",
             url: "https://uploads.example.com/first.jpg",
             comment_en: "",
             comment_bg: "",
           },
           {
+            type: "image",
             url: "https://uploads.example.com/second.jpg",
             comment_en: "",
             comment_bg: "",
@@ -228,8 +233,9 @@ describe("CommunityNewsPostForm", () => {
     expect(uploadCommunityNewsImage).not.toHaveBeenCalled();
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        images: [
+        media: [
           {
+            type: "image",
             url: "https://uploads.example.com/saved.jpg",
             comment_en: "",
             comment_bg: "",
@@ -237,5 +243,68 @@ describe("CommunityNewsPostForm", () => {
         ],
       }),
     );
+  });
+
+  it("waits for the post request, prevents duplicate saves, and clears only after success", async () => {
+    let finishSave;
+    const onSave = jest.fn(() => new Promise((resolve) => { finishSave = resolve; }));
+    const { container } = render(<CommunityNewsPostForm onSave={onSave} />);
+    fillRequiredTitles();
+    fireEvent.submit(container.querySelector("form"));
+    fireEvent.submit(container.querySelector("form"));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("Title in English *")).toHaveValue("Wedding announcement");
+    expect(screen.getByLabelText("Title in English *")).toBeDisabled();
+    await act(async () => finishSave({ id: 7 }));
+    expect(screen.getByText("Post saved.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title in English *")).toHaveValue("");
+  });
+
+  it("retains fields and successful upload URLs when the post request fails, then retries without uploading twice", async () => {
+    const onSave = jest.fn().mockRejectedValueOnce({ response: { data: { message: "Database temporarily unavailable" } } }).mockResolvedValueOnce({ id: 7 });
+    render(<CommunityNewsPostForm onSave={onSave} />);
+    fillRequiredTitles();
+    fireEvent.change(screen.getByLabelText("Add new images"), {
+      target: { files: [new File(["first"], "first.jpg", { type: "image/jpeg" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add post" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Database temporarily unavailable");
+    expect(screen.getByLabelText("Title in English *")).toHaveValue("Wedding announcement");
+    expect(screen.getByAltText("Wedding announcement")).toHaveAttribute("src", "https://uploads.example.com/first.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Add post" }));
+    await screen.findByText("Post saved.");
+    expect(uploadCommunityNewsImage).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(onSave.mock.calls[1][0].media[0].url).toBe("https://uploads.example.com/first.jpg");
+    expect(onSave.mock.calls[1][0]).not.toHaveProperty("images");
+    expect(onSave.mock.calls[1][0]).not.toHaveProperty("id");
+  });
+
+  it("retries only the failed file after a partially successful multi-image upload", async () => {
+    uploadCommunityNewsImage.mockResolvedValueOnce({ url: "https://uploads.example.com/first.jpg" }).mockRejectedValueOnce(new Error("Try again"));
+    const onSave = jest.fn();
+    render(<CommunityNewsPostForm onSave={onSave} />);
+    fillRequiredTitles();
+    fireEvent.change(screen.getByLabelText("Add new images"), {
+      target: { files: [new File(["a"], "first.jpg", { type: "image/jpeg" }), new File(["b"], "second.jpg", { type: "image/jpeg" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add post" }));
+    await screen.findByText("Some images could not be uploaded. Save again to retry them, or remove them.");
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add post" }));
+    await screen.findByText("Post saved.");
+    expect(uploadCommunityNewsImage).toHaveBeenCalledTimes(3);
+    expect(onSave.mock.calls[0][0].media.map((item) => item.url)).toEqual(["https://uploads.example.com/first.jpg", "https://uploads.example.com/second.jpg"]);
+  });
+
+  it("normalizes a null author and server date for editing and preserves the edit after errors", async () => {
+    const instant = "2026-11-29T15:30:00.000Z";
+    const onSave = jest.fn().mockRejectedValue({ response: { data: { message: "Save failed" } } });
+    render(<CommunityNewsPostForm initialPost={{ id: 8, title_en: "Existing post", title_bg: "Новини", author: null, publish_date: instant, media: [] }} onSave={onSave} />);
+    expect(screen.getByLabelText("Author (optional)")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Save failed");
+    expect(screen.getByLabelText("Title in English *")).toHaveValue("Existing post");
+    expect(onSave.mock.calls[0][0].publish_date).toBe(instant);
   });
 });

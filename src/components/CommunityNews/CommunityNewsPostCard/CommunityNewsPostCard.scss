@@ -3,6 +3,11 @@
 .community-post-card {
   background: transparent;
 
+  button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+
   &__admin-toolbar {
     width: min(60rem, calc(100% - 2rem));
     margin-right: auto;

@@ -92,6 +92,18 @@
     gap: 1.4rem;
   }
 
+  &__pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    color: $wine-red;
+
+    .button {
+      margin: 1rem 0;
+    }
+  }
+
   &__empty {
     padding: 2.5rem 1.5rem;
     border: 0;
