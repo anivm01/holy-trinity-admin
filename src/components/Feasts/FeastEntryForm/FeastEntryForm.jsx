@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import "./FeastEntryForm.scss";
 import WysiwygEdit from "../../WysiwygEdit/WysiwygEdit";
 import { FormBox } from "../../UI/FormBox/FormBox";
@@ -14,6 +14,8 @@ function FeastEntryForm({
   selectedCalendarEntry,
   onPublish,
 }) {
+  const defaultEventId = useId();
+  const customEventId = useId();
   const [inputs, setInputs] = useState({
     event_date: entry.event_date,
     title: entry.title,
@@ -117,7 +119,7 @@ function FeastEntryForm({
           className={`feast-form__content-option ${
             inputs.is_default === true ? "selected" : ""
           }`}
-          htmlFor="default-event"
+          htmlFor={defaultEventId}
         >
           Divine Liturgy | Света Литургия
         </label>
@@ -125,7 +127,7 @@ function FeastEntryForm({
           className="feast-form__content-radio"
           type="radio"
           name="is_default"
-          id="default-event"
+          id={defaultEventId}
           value={true}
           checked={inputs.is_default === true}
           onChange={handleChangeInputs}
@@ -134,7 +136,7 @@ function FeastEntryForm({
           className={`feast-form__content-option ${
             inputs.is_default === false ? "selected" : ""
           }`}
-          htmlFor="custom-event"
+          htmlFor={customEventId}
         >
           Custom
         </label>
@@ -142,7 +144,7 @@ function FeastEntryForm({
           className="feast-form__content-radio"
           type="radio"
           name="is_default"
-          id="custom-event"
+          id={customEventId}
           value={false}
           checked={inputs.is_default === false}
           onChange={handleChangeInputs}
