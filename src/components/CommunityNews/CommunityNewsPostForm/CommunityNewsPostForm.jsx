@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { getDefaultDateTime } from "../../../utilities/dateConverter";
+import { getCurrentDateTimeLocal } from "../../../utilities/dateConverter";
 import Button from "../../UI/Button/Button";
 import DatetimeInput from "../../UI/DatetimeInput/DatetimeInput";
 import Input from "../../UI/Input/Input";
@@ -20,7 +20,7 @@ const createEmptyPost = () => ({
   body_en: "",
   body_bg: "",
   author: "",
-  publish_date: getDefaultDateTime(10, 30),
+  publish_date: getCurrentDateTimeLocal(),
   status: "draft",
   media: [],
 });
@@ -429,8 +429,11 @@ function CommunityNewsPostForm({ initialPost, onCancel, onSave, onBusyChange }) 
             value={post.publish_date}
             onChange={updateField}
             aria-invalid={Boolean(errors.publish_date)}
-            aria-describedby={errors.publish_date ? `${formId}-date-error` : undefined}
+            aria-describedby={`${formId}-date-help${errors.publish_date ? ` ${formId}-date-error` : ""}`}
           />
+          <p id={`${formId}-date-help`} className="community-post-form__date-help">
+            Published posts appear publicly only after this date and time, in your local timezone.
+          </p>
           {errors.publish_date && <p id={`${formId}-date-error`} className="community-post-form__field-error">{errors.publish_date}</p>}
           </div>
           <label className="community-post-form__status-field">

@@ -79,6 +79,36 @@ describe("CommunityNewsPostForm", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("defaults morning posts to the current local minute so publishing does not schedule them for 10:30", () => {
+    jest.useFakeTimers("modern");
+    try {
+      jest.setSystemTime(new Date(2027, 0, 1, 9, 5, 37));
+      render(<CommunityNewsPostForm onSave={jest.fn()} />);
+      expect(screen.getByLabelText("Publication date")).toHaveValue("2027-01-01T09:05");
+      expect(screen.getByLabelText("Publication date")).toHaveAccessibleDescription(
+        "Published posts appear publicly only after this date and time, in your local timezone.",
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("preserves an explicitly chosen future publication time when publishing", async () => {
+    const onSave = jest.fn();
+    render(<CommunityNewsPostForm onSave={onSave} />);
+    fillRequiredTitles();
+    fireEvent.change(screen.getByLabelText("Publication date"), {
+      target: { value: "2099-01-01T10:30" },
+    });
+    fireEvent.change(screen.getByLabelText("Status"), {
+      target: { value: "published" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add post" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      status: "published", publish_date: new Date(2099, 0, 1, 10, 30).toISOString(),
+    })));
+  });
+
   it("allows a title-only post", async () => {
     const onSave = jest.fn();
     render(<CommunityNewsPostForm onSave={onSave} />);

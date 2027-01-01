@@ -16,6 +16,7 @@ function CommunityNewsPostCard({
   const [language, setLanguage] = useState("en");
   const [isFullView, setIsFullView] = useState(false);
   const media = getCommunityNewsMedia(post);
+  const isScheduled = post.status === "published" && Date.parse(post.publish_date) > Date.now();
   const hasExpandableContent = Boolean(
     post.body_en?.trim() || post.body_bg?.trim() || media.length,
   );
@@ -81,6 +82,14 @@ function CommunityNewsPostCard({
           />
         </div>
       </div>
+
+      {isScheduled && (
+        <p className="community-post-card__schedule">
+          Scheduled: this post will appear publicly on{" "}
+          <time dateTime={post.publish_date}>{new Date(post.publish_date).toLocaleString()}</time>
+          {" "}(your local time).
+        </p>
+      )}
 
       <CommunityNewsPostDisplay
         post={post}
