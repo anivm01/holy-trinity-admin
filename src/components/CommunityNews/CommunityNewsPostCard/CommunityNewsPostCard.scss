@@ -14,6 +14,13 @@
     margin-left: auto;
   }
 
+  &__schedule {
+    width: min(60rem, calc(100% - 2rem));
+    margin: 0 auto 0.75rem;
+    color: $wine-red;
+    font-size: 0.875rem;
+  }
+
   &__admin-toolbar {
     display: flex;
     align-items: center;

@@ -32,3 +32,14 @@ test("loading and failures do not masquerade as an empty list", () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(retry).toHaveBeenCalledTimes(1);
 });
+
+test("explains why future-dated published posts are hidden publicly, without marking drafts or past posts as scheduled", () => {
+  const post = { ...communityNewsPosts[0], status: "published", publish_date: "2099-01-01T15:30:00.000Z" };
+  const { rerender } = render(<CommunityNewsList posts={[post]} />);
+  const notice = screen.getByText(/Scheduled: this post will appear publicly on/);
+  expect(notice.querySelector("time")).toHaveAttribute("datetime", post.publish_date);
+  rerender(<CommunityNewsList posts={[{ ...post, status: "draft" }]} />);
+  expect(screen.queryByText(/Scheduled: this post will appear publicly on/)).not.toBeInTheDocument();
+  rerender(<CommunityNewsList posts={[{ ...post, publish_date: "2020-01-01T15:30:00.000Z" }]} />);
+  expect(screen.queryByText(/Scheduled: this post will appear publicly on/)).not.toBeInTheDocument();
+});

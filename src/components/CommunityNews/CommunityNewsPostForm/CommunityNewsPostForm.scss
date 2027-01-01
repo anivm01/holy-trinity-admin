@@ -90,6 +90,12 @@
     }
   }
 
+  &__date-help {
+    margin: 0.35rem 0 0;
+    color: $wine-red;
+    font-size: 0.875rem;
+  }
+
   &__field-error {
     margin: 0.35rem 0 0;
     color: $wine-red;
